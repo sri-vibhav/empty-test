@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Meeting Notes Tracker</title>
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+<body>
+
+<!-- ── Navbar ──────────────────────────────────────────────────────────── -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <div class="logo-icon">🎙</div>
+    Meeting Notes Tracker
+  </div>
+  <div id="statusBar" class="status-bar" style="border:none;background:none;margin-left:auto;padding-right:0;">
+    <span id="statusApiKey"><span class="status-dot warn"></span>Checking…</span>
+    <span id="statusWhisper"><span class="status-dot warn"></span>Checking…</span>
+  </div>
+</nav>
+
+<!-- ── Tab Navigation ──────────────────────────────────────────────────── -->
+<div class="nav-tabs-custom">
+  <button class="nav-tab-btn active" onclick="switchTab('meeting')">🎙 Active Meeting</button>
+  <button class="nav-tab-btn" onclick="switchTab('history')">📋 History</button>
+  <button class="nav-tab-btn" onclick="switchTab('actions')">✅ Action Items
+    <span id="pendingBadge" class="badge badge-pending" style="display:none;margin-left:.3rem;"></span>
+  </button>
+</div>
+
+<!-- ── Content ─────────────────────────────────────────────────────────── -->
+<div class="content-area">
+
+  <!-- ══ Tab 1 — Active Meeting ═══════════════════════════════════════════ -->
+  <div id="tab-meeting" class="tab-pane active">
+    <div class="meeting-grid">
+
+      <!-- Left: transcript -->
+      <div>
+        <!-- Meeting setup row -->
+        <div class="card mb-3" id="setupCard">
+          <div class="card-header">📝 Meeting Setup</div>
+          <div class="flex gap-3 mb-3" style="flex-wrap:wrap">
+            <div style="flex:2;min-width:200px">
+              <label class="form-label">Meeting Title</label>
+              <input id="meetingTitle" class="form-input" type="text" placeholder="e.g. Q2 Sprint Planning"/>
+            </div>
+            <div style="flex:1;min-width:160px">
+              <label class="form-label">Speaker (you)</label>
+              <input id="speakerName" class="form-input" type="text" placeholder="Your name"/>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Participants</label>
+            <div class="input-row">
+              <input id="participantInput" class="form-input" type="text" placeholder="Add name, press Enter"/>
+              <button class="btn btn-secondary btn-sm" onclick="addParticipant()">Add</button>
+            </div>
+            <div id="participantChips" class="flex gap-2 mt-3" style="flex-wrap:wrap;min-height:24px"></div>
+          </div>
+          <div class="flex gap-2 items-center flex-wrap">
+            <button id="startBtn" class="btn btn-success btn-lg" onclick="startMeeting()">▶ Start Meeting</button>
+            <button id="stopBtn" class="btn btn-danger btn-lg" onclick="stopMeeting()" style="display:none">⏹ Stop Meeting</button>
+            <div id="recordingStatus" class="recording-indicator idle">
+              <span class="dot" style="display:none"></span>
+              <span id="recordingLabel">Not started</span>
+            </div>
+            <span id="meetingTimer" style="color:var(--text-muted);font-size:.85rem;display:none">00:00</span>
+          </div>
+        </div>
+
+        <!-- Speaker selector (shown when recording) -->
+        <div id="speakerRow" class="card mb-3" style="display:none">
+          <div class="flex items-center gap-3 flex-wrap">
+            <label class="form-label" style="margin:0;white-space:nowrap">🗣 Currently speaking:</label>
+            <select id="activeSpeaker" class="form-select" style="width:auto;flex:1;min-width:160px"></select>
+            <span style="color:var(--text-muted);font-size:.8rem">Audio captured every ~8 s</span>
+          </div>
+        </div>
+
+        <!-- Live transcript -->
+        <div class="card">
+          <div class="card-header flex items-center justify-between" style="flex-wrap:wrap;gap:.5rem">
+            <span>📜 Live Transcript</span>
+            <div class="flex gap-2">
+              <button class="btn btn-ghost btn-sm" onclick="clearTranscriptView()">Clear view</button>
+              <button class="btn btn-secondary btn-sm" onclick="copyTranscript()">📋 Copy</button>
+            </div>
+          </div>
+          <div id="transcriptBox" class="transcript-box">
+            <div class="transcript-empty">Transcript will appear here once you start recording…</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: controls & info -->
+      <div>
+        <!-- Active meeting info -->
+        <div class="card mb-3" id="activeMeetingCard" style="display:none">
+          <div class="card-header">📊 Meeting Info</div>
+          <div class="text-small text-muted mb-2">Meeting ID: <span id="activeMeetingId">—</span></div>
+          <div class="text-small text-muted mb-2">Started: <span id="activeMeetingStart">—</span></div>
+          <div class="text-small text-muted mb-3">Segments: <span id="segmentCount">0</span></div>
+          <hr class="divider"/>
+          <button class="btn btn-primary w-full mb-2" id="genMinutesBtn" onclick="generateMinutes(null)" disabled>
+            ✨ Generate Minutes
+          </button>
+          <div class="text-small text-muted" style="text-align:center">
+            Uses Claude AI to create minutes, email draft &amp; action items
+          </div>
+        </div>
+
+        <!-- Minutes preview (active meeting) -->
+        <div class="card" id="minutesPreviewCard" style="display:none">
+          <div class="card-header">
+            📄 Meeting Minutes
+            <button class="btn btn-ghost btn-sm" onclick="openMeetingDetail(currentMeetingId)" style="margin-left:auto">View full →</button>
+          </div>
+          <div id="minutesPreviewContent" class="text-small"></div>
+        </div>
+
+        <!-- Quick tips -->
+        <div class="card" id="tipsCard">
+          <div class="card-header">💡 Quick Tips</div>
+          <ul style="padding-left:1.2rem;font-size:.83rem;color:var(--text-muted);line-height:1.9">
+            <li>Add participants before starting</li>
+            <li>Change the active speaker as turns shift</li>
+            <li>Click Generate Minutes after the meeting</li>
+            <li>Copy the email draft &amp; send to attendees</li>
+            <li>Track action items in the Actions tab</li>
+          </ul>
+        </div>
+      </div>
+
+    </div><!-- /meeting-grid -->
+  </div><!-- /tab-meeting -->
+
+
+  <!-- ══ Tab 2 — History ═══════════════════════════════════════════════════ -->
+  <div id="tab-history" class="tab-pane">
+    <div class="flex items-center justify-between mb-3" style="flex-wrap:wrap;gap:.75rem">
+      <div>
+        <h2 style="font-size:1.1rem;font-weight:700">Meeting History</h2>
+        <div class="text-muted" id="historySubtitle">All recorded meetings</div>
+      </div>
+      <input id="historySearch" class="form-input" type="text" placeholder="🔍 Search meetings…"
+             style="width:240px" oninput="filterHistory()"/>
+    </div>
+    <div id="historyList"></div>
+  </div><!-- /tab-history -->
+
+
+  <!-- ══ Tab 3 — Action Items ══════════════════════════════════════════════ -->
+  <div id="tab-actions" class="tab-pane">
+    <div class="flex items-center justify-between mb-3" style="flex-wrap:wrap;gap:.75rem">
+      <div>
+        <h2 style="font-size:1.1rem;font-weight:700">Action Items Tracker</h2>
+        <div class="text-muted">Track all action items across all meetings</div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="openAddActionItem()">+ Add Item</button>
+    </div>
+
+    <div class="stats-row" id="aiStats"></div>
+
+    <div class="filter-row">
+      <select class="form-select" id="aiFilterStatus" onchange="filterActionItems()">
+        <option value="">All Statuses</option>
+        <option value="pending">Pending</option>
+        <option value="in-progress">In Progress</option>
+        <option value="completed">Completed</option>
+      </select>
+      <select class="form-select" id="aiFilterPriority" onchange="filterActionItems()">
+        <option value="">All Priorities</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      </select>
+      <input class="form-input" id="aiFilterOwner" type="text" placeholder="Filter by owner…"
+             style="width:180px" oninput="filterActionItems()"/>
+    </div>
+
+    <div class="card" style="padding:0;overflow:hidden">
+      <table class="ai-table">
+        <thead>
+          <tr>
+            <th style="width:40%">Description</th>
+            <th>Owner</th>
+            <th>Due Date</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Meeting</th>
+            <th style="width:80px"></th>
+          </tr>
+        </thead>
+        <tbody id="aiTableBody"></tbody>
+      </table>
+      <div id="aiEmptyState" class="empty-state">
+        <div class="icon">✅</div>
+        No action items yet. Generate minutes for a meeting to get started.
+      </div>
+    </div>
+  </div><!-- /tab-actions -->
+
+</div><!-- /content-area -->
+
+
+<!-- ══ Meeting Detail Modal ════════════════════════════════════════════════ -->
+<div id="meetingModal" class="modal-overlay hidden">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 id="modalMeetingTitle">Meeting Details</h3>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="text-muted text-small mb-3" id="modalMeetingMeta"></div>
+
+    <!-- Generate button (if no minutes) -->
+    <div id="modalGenRow" style="display:none" class="mb-3">
+      <button class="btn btn-primary" id="modalGenBtn" onclick="generateMinutes(currentModalMeetingId)">
+        ✨ Generate Minutes with AI
+      </button>
+      <span class="text-muted text-small" style="margin-left:.75rem">Requires a recorded transcript</span>
+    </div>
+
+    <!-- Tabs inside modal -->
+    <div class="modal-tabs">
+      <button class="modal-tab active" onclick="switchModalTab('minutes')">📄 Minutes</button>
+      <button class="modal-tab" onclick="switchModalTab('email')">📧 Email Draft</button>
+      <button class="modal-tab" onclick="switchModalTab('actions')">✅ Action Items</button>
+      <button class="modal-tab" onclick="switchModalTab('transcript')">📜 Transcript</button>
+    </div>
+
+    <!-- Minutes tab -->
+    <div id="modal-minutes" class="modal-tab-content active">
+      <div id="minutesContent">
+        <div class="empty-state"><div class="icon">📄</div>No minutes yet. Click Generate Minutes.</div>
+      </div>
+    </div>
+
+    <!-- Email tab -->
+    <div id="modal-email" class="modal-tab-content">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-muted text-small">Ready-to-send email — just copy and paste</span>
+        <button class="btn btn-secondary btn-sm" onclick="copyEmail()">📋 Copy Email</button>
+      </div>
+      <div id="emailContent" class="email-box">No email draft generated yet.</div>
+    </div>
+
+    <!-- Action items tab -->
+    <div id="modal-actions" class="modal-tab-content">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-muted text-small">Action items from this meeting</span>
+        <button class="btn btn-primary btn-sm" onclick="openAddActionItem(currentModalMeetingId)">+ Add</button>
+      </div>
+      <div id="modalActionItems"></div>
+    </div>
+
+    <!-- Transcript tab -->
+    <div id="modal-transcript" class="modal-tab-content">
+      <div class="transcript-box" id="modalTranscript" style="height:350px"></div>
+    </div>
+
+  </div>
+</div><!-- /meetingModal -->
+
+
+<!-- ══ Add Action Item Modal ════════════════════════════════════════════════ -->
+<div id="addActionModal" class="modal-overlay hidden">
+  <div class="modal-box" style="max-width:500px">
+    <div class="modal-header">
+      <h3>Add Action Item</h3>
+      <button class="modal-close" onclick="closeAddActionModal()">✕</button>
+    </div>
+    <div class="mb-3">
+      <label class="form-label">Description *</label>
+      <textarea id="aiDesc" class="form-textarea" placeholder="What needs to be done?"></textarea>
+    </div>
+    <div class="flex gap-3 mb-3">
+      <div style="flex:1">
+        <label class="form-label">Owner</label>
+        <input id="aiOwner" class="form-input" type="text" placeholder="Person responsible"/>
+      </div>
+      <div style="flex:1">
+        <label class="form-label">Due Date</label>
+        <input id="aiDueDate" class="form-input" type="text" placeholder="e.g. Next Friday"/>
+      </div>
+    </div>
+    <div class="flex gap-3 mb-4">
+      <div style="flex:1">
+        <label class="form-label">Priority</label>
+        <select id="aiPriority" class="form-select">
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+          <option value="low">Low</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <label class="form-label">Meeting</label>
+        <select id="aiMeetingId" class="form-select"></select>
+      </div>
+    </div>
+    <div class="flex gap-2 justify-between">
+      <button class="btn btn-ghost" onclick="closeAddActionModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveActionItem()">Save Action Item</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Toast container ───────────────────────────────────────────────────── -->
+<div id="toastContainer" class="toast-container"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
