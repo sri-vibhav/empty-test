@@ -1,0 +1,20 @@
+# OAuth credentials — never commit these
+credentials.json
+token.json
+
+# Environment variables
+.env
+
+# Agent state (email IDs, not content)
+processed_emails.json
+
+# Logs
+email_agent.log
+*.log
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
